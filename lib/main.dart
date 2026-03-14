@@ -1,79 +1,107 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'ui/views/home_view.dart';
-import 'ui/views/services_view.dart';
-import 'ui/views/portfolio_view.dart';
-import 'ui/views/contact_view.dart';
-import 'ui/views/about_view.dart';
-import 'ui/views/formation_view.dart';
-import 'ui/views/formation_detail_view.dart';
-import 'ui/views/project_detail_view.dart';
-import 'ui/widgets/hero_menu.dart';
+import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-void main() {
+import 'data/models/formation_model.dart';
+import 'data/services/auth_service.dart';
+import 'data/services/notification_service.dart';
+import 'firebase_options.dart';
+import 'providers/formation_provider.dart';
+import 'providers/portfolio_provider.dart';
+import 'ui/views/auth/auth_wrapper.dart';
+import 'ui/views/public/about_view.dart';
+import 'ui/views/public/contact_view.dart';
+import 'ui/views/public/formation_detail_view.dart';
+import 'ui/views/public/formation_view.dart';
+import 'ui/views/public/home_view.dart';
+import 'ui/views/public/portfolio_view.dart';
+import 'ui/views/public/publications_view.dart';
+import 'ui/views/public/services_view.dart';
+import 'ui/views/public/projects_selection_view.dart'; // Import de la nouvelle vue
+
+void main() async {
+  // Assurer l'initialisation des bindings Flutter
+  WidgetsFlutterBinding.ensureInitialized();
+  // Initialiser Firebase
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+
+  // Initialisation des notifications push
+  // On utilise un try-catch pour ne pas bloquer l'app si les notifs échouent (ex: sur le web sans sw.js)
+  try {
+    // Sur le web, cela nécessite un fichier firebase-messaging-sw.js dans le dossier web/
+    await NotificationService().initialize();
+  } catch (e) {
+    debugPrint("Erreur lors de l'initialisation des notifications : $e");
+  }
+
   runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
-
+  
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'TowerStructure',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF0D47A1),
-          secondary: const Color(0xFFFF6B00),
+    return MultiProvider(
+      providers: [
+        // Fournit le service d'authentification à toute l'application
+        ChangeNotifierProvider(
+          create: (_) => AuthService(FirebaseAuth.instance, FirebaseFirestore.instance),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF5F5F5),
-        useMaterial3: true,
+        // Fournit les données pour la page du portfolio
+        ChangeNotifierProvider(
+          create: (_) => PortfolioProvider(),
+        ),
+        // Fournit les données pour la page des formations
+        ChangeNotifierProvider(create: (_) => FormationProvider()),
+      ],
+      child: MaterialApp(
+        title: 'Tower Structure',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          primaryColor: const Color(0xFFFFC107),
+          scaffoldBackgroundColor: Colors.white,
+          colorScheme: ColorScheme.fromSwatch().copyWith(
+            primary: const Color(0xFFFFC107),
+            secondary: Colors.black,
+          ),
+        ),
+        // La route initiale est la page d'accueil du site vitrine
+        initialRoute: '/',
+        // Définition des routes de l'application
+        routes: {
+          '/': (context) => const HomeView(),
+          '/services': (context) => const ServicesView(),
+          '/portfolio': (context) => const PortfolioView(),
+          '/publications': (context) => const PublicationsView(),
+          '/contact': (context) => const ContactView(),
+          '/projets': (context) => const ProjectsSelectionView(), // Nouvelle route
+          '/about': (context) => const AboutView(),
+          '/formations': (context) => const FormationView(),
+          // La route '/dashboard' est protégée par AuthWrapper
+          // Il gère l'affichage de l'écran de connexion ou du tableau de bord
+          '/dashboard': (context) => const AuthWrapper(),
+        },
+        onGenerateRoute: (settings) {
+          // Gérer les routes dynamiques comme les détails de formation
+          if (settings.name == '/formation_detail') {
+            final args = settings.arguments as Map<String, dynamic>?;
+            if (args != null && args.containsKey('formation')) {
+              final formation = args['formation'] as Formation;
+              return MaterialPageRoute(
+                builder: (context) => FormationDetailView(formation: formation),
+              );
+            }
+          }
+          // Retourner null si la route n'est pas gérée ici
+          return null;
+        },
       ),
-      initialRoute: '/',
-      routes: {
-        '/': (context) => const AppShell(child: HomeView(), route: '/'),
-        '/services': (context) => const AppShell(child: ServicesView(), route: '/services'),
-        '/portfolio': (context) => const AppShell(child: PortfolioScreen(), route: '/portfolio'),
-        '/formations': (context) => const AppShell(child: FormationView(), route: '/formations'),
-        '/about': (context) => const AppShell(child: AboutView(), route: '/about'),
-        '/contact': (context) => const AppShell(child: ContactView(), route: '/contact'),
-      },
-      onGenerateRoute: (settings) {
-        if (settings.name == '/formation_detail' && settings.arguments is Map) {
-          final args = settings.arguments as Map;
-          return MaterialPageRoute(
-            builder: (context) => AppShell(
-              child: FormationDetailView(formation: args['formation']),
-              route: '/formations',
-            ),
-          );
-        }
-        if (settings.name == '/project_detail' && settings.arguments is Map) {
-          final args = settings.arguments as Map;
-          return MaterialPageRoute(
-            builder: (context) => AppShell(
-              child: ProjectDetailView(projet: args['projet']),
-              route: '/portfolio',
-            ),
-          );
-        }
-        return null;
-      },
-    );
-  }
-}
-
-class AppShell extends StatelessWidget {
-  final Widget child;
-  final String route;
-  const AppShell({super.key, required this.child, required this.route});
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      extendBodyBehindAppBar: route == '/', // Transparent pour l'accueil uniquement
-      appBar: HeroMenu(currentRoute: route),
-      body: child,
     );
   }
 }

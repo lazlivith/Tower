@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../data/models/formation_model.dart';
+import '../../../data/models/formation_model.dart';
+import '../../widgets/common/footer.dart'; // Ajout du footer
 
 class FormationDetailView extends StatelessWidget {
   final Formation formation;
@@ -8,8 +9,22 @@ class FormationDetailView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // On retire le Scaffold ici car il est déjà dans main.dart
-    return SingleChildScrollView(
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Détails de la formation"),
+        backgroundColor: Colors.black,
+        foregroundColor: Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.share),
+            onPressed: () {
+              // Logique de partage (ex: share_plus package)
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Lien copié !")));
+            },
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -131,7 +146,60 @@ class FormationDetailView extends StatelessWidget {
               ],
             ),
           ),
+
+          // 3. Section Avis Clients
+          Container(
+            color: Colors.grey[50],
+            padding: const EdgeInsets.all(32.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text("Avis des participants", style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 24),
+                _buildReviewItem("Jean D.", 5, "Formation très complète, j'ai beaucoup appris sur le BIM."),
+                _buildReviewItem("Sophie M.", 4, "Excellents exemples pratiques, je recommande."),
+                _buildReviewItem("Pierre L.", 5, "Le formateur maîtrise parfaitement son sujet."),
+              ],
+            ),
+          ),
+          
+          const Footer(),
         ],
+      ),
+      ),
+    );
+  }
+
+  Widget _buildReviewItem(String author, int rating, String comment) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20.0),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 5)],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(author, style: const TextStyle(fontWeight: FontWeight.bold)),
+                const Spacer(),
+                Row(
+                  children: List.generate(5, (index) => Icon(
+                    index < rating ? Icons.star : Icons.star_border,
+                    color: const Color(0xFFFFC107),
+                    size: 16,
+                  )),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(comment, style: const TextStyle(color: Colors.black87)),
+          ],
+        ),
       ),
     );
   }

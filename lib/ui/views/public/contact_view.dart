@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
-import '../widgets/common_banner.dart'; // Assurez-vous que le chemin est correct
+import 'package:tower_structure/ui/widgets/common/common_banner.dart'; // Assurez-vous que le chemin est correct
+import 'package:tower_structure/data/services/api_service.dart';
+import '../../widgets/common/nav_bar.dart'; // Import NavBar
+import '../../widgets/common/mobile_drawer.dart';
 
 class ContactView extends StatefulWidget {
   const ContactView({super.key});
@@ -11,18 +14,31 @@ class ContactView extends StatefulWidget {
 
 class _ContactViewState extends State<ContactView> {
   final _formKey = GlobalKey<FormState>();
+  final _apiService = ApiService();
+
+  // Contrôleurs pour récupérer les valeurs des champs
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _subjectController = TextEditingController();
+  final _messageController = TextEditingController();
+
+  bool _isLoading = false;
+
+  // ... (dispose des contrôleurs à ajouter plus tard)
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
+    return Scaffold( // Ajout du Scaffold
+      appBar: const NavBar(), // Ajout de la NavBar
+      endDrawer: const MobileDrawer(),
+      body: SingleChildScrollView(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. BANNIÈRE PRINCIPALE
           const CommonBanner(
-            title: "Contact Us",
-            subtitle: "Parlons de votre prochain défi technique",
-            imageUrl: "https://images.unsplash.com/photo-1516387031481-22a4c25a45b7?auto=format&fit=crop&w=1200&q=80",
+            title: "Contactez-nous",
+            subtitle: "Parlons de votre prochain défi technique"
           ),
 
           // 2. BLOC INFO RAPIDE & CALL TO ACTION
@@ -85,27 +101,32 @@ class _ContactViewState extends State<ContactView> {
                         children: [
                           _buildSectionTitle('Get In Touch'),
                           const SizedBox(height: 32),
-                          _buildTextField('Your Name', Icons.person_outlined),
+                          _buildTextField('Your Name', Icons.person_outlined, controller: _nameController),
                           const SizedBox(height: 20),
-                          _buildTextField('Your Email', Icons.email_outlined),
+                          _buildTextField('Your Email', Icons.email_outlined, controller: _emailController, isEmail: true),
                           const SizedBox(height: 20),
-                          _buildTextField('Subject', Icons.topic_outlined),
+                          _buildTextField('Subject', Icons.topic_outlined, controller: _subjectController),
                           const SizedBox(height: 20),
-                          _buildTextField('Message', Icons.message_outlined, maxLines: 5),
+                          _buildTextField('Message', Icons.message_outlined, controller: _messageController, maxLines: 5),
                           const SizedBox(height: 32),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
-                              onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text("Message envoyé avec succès !"))
-                              ),
+                              onPressed: _isLoading ? null : _submitForm,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Colors.black,
                                 foregroundColor: Colors.white,
                                 padding: const EdgeInsets.symmetric(vertical: 22),
                                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                disabledBackgroundColor: Colors.grey.shade400,
                               ),
-                              child: const Text('SEND MESSAGE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              child: _isLoading
+                                  ? const SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
+                                    )
+                                  : const Text('SEND MESSAGE', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                             ),
                           ),
                         ],
@@ -215,6 +236,7 @@ class _ContactViewState extends State<ContactView> {
           ),
         ],
       ),
+      ),
     );
   }
 
@@ -229,9 +251,47 @@ class _ContactViewState extends State<ContactView> {
     );
   }
 
-  Widget _buildTextField(String label, IconData icon, {int maxLines = 1}) {
+  void _submitForm() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() => _isLoading = true);
+      try {
+        await _apiService.sendContactMessage(
+          name: _nameController.text,
+          email: _emailController.text,
+          subject: _subjectController.text,
+          message: _messageController.text,
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Message envoyé avec succès !"), backgroundColor: Colors.green),
+        );
+        _formKey.currentState!.reset();
+        _nameController.clear();
+        _emailController.clear();
+        _subjectController.clear();
+        _messageController.clear();
+      } catch (e) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Erreur: ${e.toString()}"), backgroundColor: Colors.red),
+        );
+      } finally {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Widget _buildTextField(String label, IconData icon, {required TextEditingController controller, int maxLines = 1, bool isEmail = false}) {
     return TextFormField(
+      controller: controller,
       maxLines: maxLines,
+      validator: (value) {
+        if (value == null || value.isEmpty) {
+          return 'Ce champ ne peut pas être vide.';
+        }
+        if (isEmail && !RegExp(r'\S+@\S+\.\S+').hasMatch(value)) {
+          return 'Veuillez entrer une adresse email valide.';
+        }
+        return null;
+      },
       decoration: InputDecoration(
         labelText: label,
         prefixIcon: Icon(icon, size: 20),

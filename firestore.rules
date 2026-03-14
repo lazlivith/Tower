@@ -1,0 +1,67 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // --- HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Récupère les données du document de l'utilisateur actuel
+    function currentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && currentUserData().role == 'admin';
+    }
+
+    function isInstructor() {
+      return isSignedIn() && currentUserData().role == 'instructor';
+    }
+
+    // --- COLLECTIONS ---
+
+    match /users/{userId} {
+      // Correction : On permet la lecture si c'est notre propre profil
+      // SANS appeler isAdmin() ici pour éviter la récursion infinie
+      allow read: if isSignedIn() && (request.auth.uid == userId || 
+                  get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin');
+      
+      // Permet la création du document lors de l'inscription
+      allow create: if isSignedIn() && request.auth.uid == userId;
+
+      allow update: if isSignedIn() && (
+        request.auth.uid == userId && request.resource.data.role == resource.data.role || 
+        isAdmin()
+      );
+    }
+
+    match /submissions/{submissionId} {
+      allow create: if isSignedIn();
+      allow read: if isAdmin() 
+                  || (isSignedIn() && resource.data.studentId == request.auth.uid)
+                  || (isInstructor() && resource.data.courseId in currentUserData().assignedCourses);
+      
+      allow update: if isAdmin() 
+                  || (isInstructor() && resource.data.courseId in currentUserData().assignedCourses);
+      
+      allow delete: if isAdmin();
+    }
+    
+    match /courses/{courseId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /publications/{pubId} {
+      allow read: if true; 
+      allow write: if isAdmin();
+    }
+    
+    // Toutes les autres collections
+    match /{document=**} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}

@@ -1,241 +1,238 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../data/models/projet_model.dart';
 import '../../providers/portfolio_provider.dart';
+import '../widgets/common/common_banner.dart';
+import '../widgets/common/footer.dart';
+import '../views/public/project_detail_view.dart';
 
-class PortfolioScreen extends StatefulWidget {
-  const PortfolioScreen({super.key});
-
-  @override
-  State<PortfolioScreen> createState() => _PortfolioScreenState();
-}
-
-class _PortfolioScreenState extends State<PortfolioScreen> {
-  final provider = PortfolioProvider();
-  String selectedCategory = 'Tous';
+class PortfolioView extends StatelessWidget {
+  const PortfolioView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      child: Column(
-        children: [
-          // 1. Section Bannière
-          const _BannerSection(),
+    // On fournit le PortfolioProvider en haut de l'arbre de widgets de cette vue.
+    return ChangeNotifierProvider<PortfolioProvider>(
+      create: (context) => PortfolioProvider(),
+      child: const _PortfolioViewContent(),
+    );
+  }
+}
 
-          // 2. Zone de Filtrage
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 24.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: ['Tous', 'Bâtiment', 'Génie Civil'].map((category) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                  child: ChoiceChip(
-                    label: Text(category),
-                    selected: selectedCategory == category,
-                    selectedColor: const Color(0xFFFFC107),
-                    onSelected: (isSelected) {
-                      if (isSelected) {
-                        setState(() => selectedCategory = category);
-                      }
-                    },
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
+class _PortfolioViewContent extends StatefulWidget {
+  const _PortfolioViewContent();
 
-          // 3. Grille de Projets
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32.0),
-            child: FutureBuilder<List<Projet>>(
-              future: provider.getProjets(category: selectedCategory),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 50),
-                    child: Center(child: CircularProgressIndicator()),
-                  );
-                } else if (snapshot.hasData) {
-                  final projets = snapshot.data!;
-                  if (projets.isEmpty) {
-                    return const Center(child: Text("Aucun projet trouvé."));
-                  }
-                  return GridView.builder(
-                    shrinkWrap: true, // Important pour le SingleChildScrollView
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      crossAxisSpacing: 32,
-                      mainAxisSpacing: 32,
-                      childAspectRatio: 0.8,
-                    ),
-                    itemCount: projets.length,
-                    itemBuilder: (context, index) {
-                      return _ProjectCard(projet: projets[index]);
-                    },
-                  );
-                } else {
-                  return const Center(child: Text("Erreur de chargement"));
-                }
-              },
-            ),
-          ),
-          const SizedBox(height: 50),
-        ],
+  @override
+  State<_PortfolioViewContent> createState() => _PortfolioViewContentState();
+}
+
+class _PortfolioViewContentState extends State<_PortfolioViewContent> {
+  @override
+  void initState() {
+    super.initState();
+    // Récupère les projets lors de la création du widget.
+    // On utilise listen: false car nous sommes dans initState.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Provider.of<PortfolioProvider>(context, listen: false).fetchProjects();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SingleChildScrollView(
+        child: Column(
+          children: [
+            const CommonBanner(title: "Notre Portfolio", subtitle: "Découvrez nos réalisations"),
+            _buildFilterChips(),
+            _buildPortfolioGrid(),
+            const Footer(), // Assurez-vous que le widget Footer existe
+          ],
+        ),
       ),
     );
   }
-}
 
-class _BannerSection extends StatelessWidget {
-  const _BannerSection();
+  Widget _buildFilterChips() {
+    // On utilise un Consumer pour accéder au provider et se reconstruire si les données changent.
+    return Consumer<PortfolioProvider>(
+      builder: (context, provider, child) {
+        // On n'affiche pas les filtres pendant le chargement ou s'il n'y a aucun projet.
+        if (provider.isLoading || provider.projects.isEmpty && provider.error == null) {
+          return const SizedBox.shrink();
+        }
 
-  @override
-  Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        SizedBox(
-          width: double.infinity,
-          height: 300,
-          child: Image.network(
-            'assets/BIM.jpeg',
-            fit: BoxFit.cover,
+        // Si on a des catégories, on les affiche.
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 32.0),
+          child: Wrap(
+            spacing: 12.0,
+            runSpacing: 12.0,
+            alignment: WrapAlignment.center,
+            children: provider.categories.map((category) {
+              final isSelected = provider.selectedCategory == category;
+              return ChoiceChip(
+                label: Text(category),
+                selected: isSelected,
+                onSelected: (selected) {
+                  if (selected) {
+                    // Appelle la méthode de filtrage du provider.
+                    provider.filterByCategory(category);
+                  }
+                },
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSelected ? Colors.black : Colors.black54,
+                ),
+                selectedColor: Theme.of(context).primaryColor,
+                backgroundColor: Colors.white,
+                shape: const StadiumBorder(side: BorderSide(color: Colors.black12)),
+              );
+            }).toList(),
           ),
-        ),
-        Container(
-          width: double.infinity,
-          height: 300,
-          color: Colors.black.withOpacity(0.5),
-        ),
-        Positioned(
-          left: 60,
-          bottom: 60,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 6,
-                height: 80,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFC107),
-                  borderRadius: BorderRadius.circular(4),
+        );
+      },
+    );
+  }
+
+  Widget _buildPortfolioGrid() {
+    // Le widget Consumer reconstruit cette partie de l'arbre lorsque le provider notifie les écouteurs.
+    return Consumer<PortfolioProvider>(
+      builder: (context, provider, child) {
+        if (provider.isLoading) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 100.0),
+              child: CircularProgressIndicator(),
+            ),
+          );
+        }
+
+        if (provider.error != null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 100.0, horizontal: 20),
+              child: Text(
+                "Une erreur est survenue : ${provider.error}",
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.red),
+              ),
+            ),
+          );
+        }
+
+        if (provider.projects.isEmpty) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 100.0),
+              child: Text("Aucun projet à afficher pour le moment."),
+            ),
+          );
+        }
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final isMobile = constraints.maxWidth < 800;
+            final crossAxisCount = isMobile ? 1 : 3;
+            final horizontalPadding = isMobile ? 16.0 : 80.0;
+
+            return AnimationLimiter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: horizontalPadding, vertical: 60),
+                child: GridView.builder(
+                  shrinkWrap: true, // Important pour GridView dans un SingleChildScrollView
+                  physics: const NeverScrollableScrollPhysics(), // Désactive le défilement propre à GridView
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    crossAxisSpacing: 30,
+                    mainAxisSpacing: 30,
+                    childAspectRatio: 0.8,
+                  ),
+                  itemCount: provider.projects.length,
+                  itemBuilder: (context, index) {
+                    final project = provider.projects[index];
+                    return AnimationConfiguration.staggeredGrid(
+                      position: index,
+                      duration: const Duration(milliseconds: 500),
+                      columnCount: crossAxisCount,
+                      child: SlideAnimation(
+                        verticalOffset: 50.0,
+                        child: FadeInAnimation(
+                          child: _ProjectCard(project: project),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              const SizedBox(width: 24),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'NOS PROJETS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 40,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: 8),
-                  SizedBox(
-                    width: 500,
-                    child: Text(
-                      'Découvrez nos réalisations en ingénierie et structure à travers la France.',
-                      style: TextStyle(color: Colors.white70, fontSize: 18),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
+            );
+          },
+        );
+      },
     );
   }
 }
 
-class _ProjectCard extends StatefulWidget {
-  final Projet projet;
-  const _ProjectCard({required this.projet});
+class _ProjectCard extends StatelessWidget {
+  final Projet project;
 
-  @override
-  State<_ProjectCard> createState() => _ProjectCardState();
-}
-
-class _ProjectCardState extends State<_ProjectCard> {
-  bool _isHovered = false;
+  const _ProjectCard({required this.project});
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      onEnter: (_) => setState(() => _isHovered = true),
-      onExit: (_) => setState(() => _isHovered = false),
-      child: GestureDetector(
-        onTap: () {
-          Navigator.of(context).pushNamed(
-            '/project_detail',
-            arguments: {'projet': widget.projet},
-          );
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          transform: _isHovered ? (Matrix4.identity()..scale(1.02)) : Matrix4.identity(),
-          child: Card(
-            elevation: _isHovered ? 12 : 4,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            clipBehavior: Clip.antiAlias,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Hero(
-                    tag: 'projet_img_${widget.projet.id}',
-                    child: Image.network(
-                      'assets/simple.avif',
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => 
-                        Container(color: Colors.grey, child: const Icon(Icons.image_not_supported)),
-                    ),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        widget.projet.titre,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        widget.projet.description,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, color: Colors.black87),
-                      ),
-                      const SizedBox(height: 16),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.black,
-                            side: const BorderSide(color: Colors.black87),
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).pushNamed(
-                              '/project_detail',
-                              arguments: {'projet': widget.projet},
-                            );
-                          },
-                          child: const Text('VOIR LES DÉTAILS'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => ProjectDetailView(projectId: project.id),
           ),
+        );
+      },
+      child: Card(
+        clipBehavior: Clip.antiAlias,
+        elevation: 4,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(0)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: CachedNetworkImage(
+                imageUrl: project.imageUrl,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => Container(
+                  color: Colors.grey[200],
+                  child: const Center(child: CircularProgressIndicator(strokeWidth: 2.0)),
+                ),
+                errorWidget: (context, url, error) => Container(
+                  color: Colors.grey[200],
+                  child: const Icon(Icons.error, color: Colors.red),
+                ),
+                fadeInDuration: const Duration(milliseconds: 300),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    project.categorie.toUpperCase(),
+                    style: TextStyle(color: Theme.of(context).primaryColor, fontWeight: FontWeight.bold, letterSpacing: 1, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    project.titre,
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

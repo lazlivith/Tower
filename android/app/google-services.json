@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "698813585638",
+    "project_id": "towerdata-136ff",
+    "storage_bucket": "towerdata-136ff.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:698813585638:android:bd944103783f23e57f0327",
+        "android_client_info": {
+          "package_name": "com.example.tower_structure"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDQ4oS5UbixSN7a4rhGDxe7Ou4oidRR7oA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
